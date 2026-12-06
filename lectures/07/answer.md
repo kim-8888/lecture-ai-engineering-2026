@@ -24,10 +24,58 @@
 
 ## 宿題
 
+どこまで進んだか：基礎
+やったこと：演習の STEP 1〜5 で、AWS への SSO ログイン、state 用 S3 バケットの作成、画面のビルド、plan の確認、apply、公開 URL でのログインと質問、ログイン前の 401 の確認、Lambda のログの確認を行い、基礎の 4 項目（動作・公開範囲・構成・月額試算）を記録した
+
+Apply complete! Resources: 36 added, 0 changed, 0 destroyed. と cloudfront_distribution_id = E3BIIG7C4RZBF0
+
+基礎の記録：
+
+動作：2026-12-06 に画面から「桃太郎の話を3行で教えて」を送り、桃から生まれた桃太郎が犬・猿・雉を仲間にして鬼退治をする、という 3 行の回答が返った。Lambda のログでは、使ったモデルは us.amazon.nova-lite-v1:0、トークン数は入力 11／出力 84（合計 95）、実行時間は Duration 3145.92 ms（課金 3417 ms、Init Duration 270.62 ms を含むコールドスタート）、メモリは 128 MB 中 90 MB を使用
+
+公開範囲：
+
+画面の URL（CloudFront）：URL を知っていれば誰でも画面（HTML・JS）は表示できる。S3 バケットは一般公開を禁止していて、CloudFront 経由でしか読めない
+API（API Gateway の POST /chat）：Cognito のトークンがないと 401 になる。ログインした利用者だけが使える
+サインアップ：画面からはできない（Create Account のタブがない）。allowed_emails に書いた自分のアドレスだけが、Terraform で作られたユーザーとしてログインできる
+ログインしないとできないこと：質問を送ること（Lambda と Bedrock の呼び出し）。料金がかかる処理は、ログインが必須になっている
+構成（terraform state list で確認）：
+
+役割	リソース
+画面の配信（CDN）	aws_cloudfront_distribution.website、aws_cloudfront_origin_access_control.website
+
+画面ファイルの保存	aws_s3_bucket.website（_policy・_public_access_block・_cors_configuration）、aws_s3_object.frontend・index_html・config_js
+利用者の認証	aws_cognito_user_pool.chatbot、aws_cognito_user_pool_client.chatbot、aws_cognito_user.allowed
+
+API の入口	aws_api_gateway_rest_api.chatbot、aws_api_gateway_authorizer.cognito、aws_api_gateway_resource.chat、aws_api_gateway_method.chat_post、aws_api_gateway_integration.chat_post、OPTIONS（CORS）一式、aws_api_gateway_deployment.chatbot、aws_api_gateway_stage.prod
+アプリの処理	aws_lambda_function.chat、aws_iam_role.chat_lambda、aws_lambda_permission.api_gateway
+
+回答の生成	Bedrock 自体は Terraform のリソースではない。aws_iam_role_policy.chat_lambda_bedrock（InvokeModel の許可）と、Lambda の環境変数 MODEL_ID で使う
+ログ	aws_cloudwatch_log_group.chat_lambda（保持 7 日）、aws_iam_role_policy_attachment.chat_lambda_basic（ログを書く権限）
+
+
+月額試算（推論のみ）：
+
+質問数の仮定：利用者 100 人 × 1 日 10 回 × 20 日 = 20,000 回／月
+単価：Amazon Nova Lite（米国内のクロスリージョン推論・Standard）は、100 万トークンあたり入力 $0.06・出力 $0.24（Amazon Bedrock の料金ページ）
+実測（1 回あたり入力 11・出力 84 トークン）のままの場合：20,000 ×（11 × 0.06 ＋ 84 × 0.24）÷ 1,000,000 = 20,000 × 0.00002082 ≒ $0.42／月
+会話を続けると、それまでの履歴が入力に積み上がる。平均を入力 300・出力 300 トークンと見積もると：20,000 ×（300 × 0.06 ＋ 300 × 0.24）÷ 1,000,000 = $1.80／月
+推論以外（概算）：Lambda はリクエスト料金 ≒ $0.004 と実行時間（128 MB × 約 3.4 秒 × 20,000 回 ≒ 8,500 GB 秒）≒ $0.14、API Gateway（REST）は 100 万件あたり $3.50 で ≒ $0.07。CloudFront・S3・CloudWatch Logs はこの規模では数セント程度。Cognito は月間アクティブユーザー合わせて 月 $1〜2.5 程度 の見込み
+
+：AWS へのログインと実行先のアカウント・ロール、plan の件数（36 to add、destroy 0）、apply の結果、ブラウザでのログインと回答、ログイン前の 401、Lambda のログの値（モデル・トークン数・実行時間）
+
+気づき・疑問：
+出力の単価は入力の 4 倍なので、回答の長さ（maxTokens）が費用に効く。会話の履歴が長くなるほど入力が増える（Lambda は履歴を 20 件で打ち切っている）
+Codespaces を止めても AWS の料金は止まらない。state を S3 に置いているので、Codespace を作り直しても destroy できる
+応答の約 3 秒はほとんど LLM の生成時間なので、長い回答では API Gateway の 29 秒の上限に近づく可能性がある。そのときは stream で返すなど、応答の方法を変える必要がありそう
+
+
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
+- どこまで進んだか：基礎 
 - やったこと：
+
+
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
 - AI ツールを使った箇所と、自分で確かめた範囲：
 - 気づき・疑問：
